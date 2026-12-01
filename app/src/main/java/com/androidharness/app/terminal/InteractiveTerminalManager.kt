@@ -47,10 +47,10 @@ class InteractiveTerminalManager(
 
     /** Returns the running session for [key], starting a new shell in [cwd] when there is none. */
     @Synchronized
-    fun start(key: String, cwd: File, rows: Int, cols: Int): TerminalSession {
+    fun start(key: String, cwd: File, rows: Int, cols: Int, program: TerminalProgram = TerminalProgram.SHELL): TerminalSession {
         session(key)?.takeIf { it.running }?.let { return it }
         check(!storageMaintenance) { "Storage cleanup is running. Try again in a moment." }
-        val launch = launchSpec()
+        val launch = launchSpec(program)
         val dir = cwd.takeIf { it.isDirectory } ?: linuxEnv.shellFallbackRoot
         val pty = Pty.start(launch.executable, launch.argv, launch.env, dir, rows, cols)
         runManager.acquireKeepalive()
@@ -69,7 +69,7 @@ class InteractiveTerminalManager(
 
     private class Launch(val name: String, val executable: String, val argv: List<String>, val env: Map<String, String>)
 
-    private fun launchSpec(): Launch {
+    private fun launchSpec(program: TerminalProgram): Launch {
         val env = LinkedHashMap(linuxEnv.processEnv())
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
@@ -83,11 +83,12 @@ class InteractiveTerminalManager(
             linuxEnv.ensureShims()
             val rc = writeRcFile()
             env["SHELL"] = bash.absolutePath
-            val args = listOf(bash.absolutePath, "--rcfile", rc.absolutePath, "-i")
+            val args = program.bashArguments(bash.absolutePath, rc.absolutePath)
             val linker = linuxEnv.linkerPath()
-            return if (linker != null) Launch("bash", linker, listOf(linker) + args, env)
-            else Launch("bash", bash.absolutePath, args, env)
+            return if (linker != null) Launch(if (program == TerminalProgram.SHELL) "bash" else program.label, linker, listOf(linker) + args, env)
+            else Launch(if (program == TerminalProgram.SHELL) "bash" else program.label, bash.absolutePath, args, env)
         }
+        check(program == TerminalProgram.SHELL) { "Install the Harness Linux environment before launching ${program.label}." }
         // No Linux environment yet: Android's own shell still gets a real terminal.
         env["SHELL"] = "/system/bin/sh"
         env["PATH"] = "/system/bin:/system/xbin:/vendor/bin"

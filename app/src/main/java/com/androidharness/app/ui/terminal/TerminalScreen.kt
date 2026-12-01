@@ -1,5 +1,9 @@
 package com.androidharness.app.ui.terminal
 
+import com.androidharness.app.terminal.TerminalProgram
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+
 import com.androidharness.app.ui.theme.HarnessGlassSwitch as Switch
 import com.androidharness.app.ui.common.localizedOptionLabel
 import com.androidharness.app.R
@@ -115,12 +119,15 @@ fun TerminalScreen(
     val preferInteractive by pty.preferInteractive.collectAsStateWithLifecycle()
     val interactiveAvailable = pty.supported && workspace != null && remote == null
     val interactive = interactiveAvailable && preferInteractive
-    val ptyKey = workspace?.displayPath.orEmpty()
+    val workspaceKey = workspace?.displayPath.orEmpty()
+    var selectedProgramName by rememberSaveable(workspaceKey) { mutableStateOf(TerminalProgram.SHELL.name) }
+    val selectedProgram = TerminalProgram.valueOf(selectedProgramName)
+    val ptyKey = selectedProgram.sessionKey(workspaceKey)
     val ptyCwd = workspace?.shellRoot ?: container.linuxEnv.shellFallbackRoot
     val ptySessions by pty.sessions.collectAsStateWithLifecycle()
     val ptySession = ptySessions[ptyKey]
     val ptyDirectory = ptySession?.directory?.collectAsStateWithLifecycle()?.value
-    val viewHandle = remember { TerminalViewHandle() }
+    val viewHandle = remember(ptyKey) { TerminalViewHandle() }
     var showMenu by remember { mutableStateOf(false) }
     val clipboard = remember(uiContext) { uiContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager }
     fun pasteClipboard() {
@@ -175,7 +182,7 @@ fun TerminalScreen(
                 subtitle = when {
                     remote != null -> uiContext.getString(R.string.ui_ssh_workspace)
                     interactive -> {
-                        val shell = ptySession?.shellName ?: "bash"
+                        val shell = ptySession?.shellName ?: if (selectedProgram == TerminalProgram.SHELL) "bash" else selectedProgram.label
                         ptyDirectory?.let { uiContext.getString(R.string.terminal_interactive_subtitle_dir, shell, it) }
                             ?: uiContext.getString(R.string.terminal_interactive_subtitle, shell)
                     }
@@ -203,6 +210,25 @@ fun TerminalScreen(
                                 Icon(Icons.Outlined.MoreVert, contentDescription = uiContext.getString(R.string.terminal_more_actions), tint = scheme.onSurfaceVariant)
                             }
                             com.androidharness.app.ui.common.ExpressiveDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                TerminalProgram.entries.forEach { program ->
+                                    com.androidharness.app.ui.common.ExpressiveDropdownMenuItem(
+                                        text = { Text(if (program == TerminalProgram.SHELL) uiContext.getString(R.string.ui_terminal) else program.label) },
+                                        leadingIcon = { Icon(Icons.Outlined.Terminal, null) },
+                                        enabled = selectedProgram != program,
+                                        onClick = { showMenu = false; selectedProgramName = program.name },
+                                    )
+                                }
+                                if (selectedProgram != TerminalProgram.SHELL) {
+                                    com.androidharness.app.ui.common.ExpressiveDropdownMenuItem(
+                                        text = { Text(uiContext.getString(R.string.harness_plus_close_agent_terminal)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                                        onClick = {
+                                            showMenu = false
+                                            pty.close(ptyKey)
+                                            selectedProgramName = TerminalProgram.SHELL.name
+                                        },
+                                    )
+                                }
                                 com.androidharness.app.ui.common.ExpressiveDropdownMenuItem(
                                     text = { Text(uiContext.getString(R.string.terminal_paste)) },
                                     leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
@@ -246,8 +272,10 @@ fun TerminalScreen(
     ) { padding ->
         if (interactive) {
             com.androidharness.app.ui.common.LeftToRightContent {
+                key(ptyKey) {
                 InteractiveTerminalPane(
                     manager = pty,
+                    program = selectedProgram,
                     sessionKey = ptyKey,
                     cwd = ptyCwd,
                     handle = viewHandle,
@@ -257,6 +285,7 @@ fun TerminalScreen(
                     // the navigation bar a second time.
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
                 )
+                }
             }
             return@Scaffold
         }

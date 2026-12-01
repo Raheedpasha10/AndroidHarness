@@ -160,6 +160,7 @@ fun InteractiveTerminalPane(
     onPaste: () -> Unit,
     onCopy: () -> Unit,
     modifier: Modifier = Modifier,
+    program: com.androidharness.app.terminal.TerminalProgram = com.androidharness.app.terminal.TerminalProgram.SHELL,
 ) {
     val sessions by manager.sessions.collectAsStateWithLifecycle()
     val session = sessions[sessionKey]
@@ -178,7 +179,7 @@ fun InteractiveTerminalPane(
         starting = true
         // Writing the shell's rc file and refreshing the shims touches storage, so stay off the main thread.
         scope.launch(Dispatchers.IO) {
-            runCatching { manager.start(sessionKey, cwd, rows, cols) }
+            runCatching { manager.start(sessionKey, cwd, rows, cols, program) }
                 .onFailure { startError = it.message ?: it.javaClass.simpleName }
             starting = false
         }
