@@ -1,7 +1,7 @@
 plugins { alias(libs.plugins.android.dynamic.feature) }
 android {
     namespace = "com.androidharness.gpu"
-    compileSdk = 37
+    compileSdk = providers.gradleProperty("harnessCompileSdk").orNull?.toInt() ?: 37
     defaultConfig { minSdk = 26 }
     buildTypes { release { isMinifyEnabled = false } }
     for (name in listOf("debug", "release")) sourceSets.getByName(name).jniLibs.srcDir("../app/build/generated/gpuDelivery/$name/jniLibs")

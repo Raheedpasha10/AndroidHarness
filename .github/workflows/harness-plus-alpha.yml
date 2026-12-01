@@ -22,12 +22,12 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018'
-          if [ ! -f "$SDK/platforms/android-37/android.jar" ]; then
-            "$SDK/cmdline-tools/latest/bin/sdkmanager" --channel=3 --install 'platforms;android-37'
+          if [ ! -f "$SDK/platforms/android-36/android.jar" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36'
           fi
           sudo apt-get update && sudo apt-get install -y glslc
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew -PharnessCompileSdk=36 :app:testDebugUnitTest --no-daemon --stacktrace
       - name: Upload failed test report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -35,7 +35,7 @@ jobs:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew -PharnessCompileSdk=36 :app:assembleDebug --no-daemon --stacktrace
       - name: Prepare APK
         run: |
           mkdir -p dist
